@@ -294,6 +294,10 @@ LICENSE                      MIT
   friendbot balances and the merchant's received XLM; ephemeral secrets are discarded.
 - Only the happy path of the CLI is exercised in the demo; `withdraw` to arbitrary
   addresses, multi-asset vaults and dozens of concurrent agents were not load-tested.
+- `npm audit` reports 2 high-severity advisories in `axios`, a transitive dependency of
+  `@stellar/stellar-sdk@17.4.0` (GHSA-26pv-57r2-4g6r); the only offered fix downgrades
+  the SDK to a breaking major version, so it was not applied. The CLI uses that dependency
+  only against the fixed testnet RPC URL.
 
 ## Security notes
 
