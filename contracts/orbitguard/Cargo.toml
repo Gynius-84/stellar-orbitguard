@@ -1,0 +1,16 @@
+[package]
+name = "orbitguard"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "On-chain spending-policy vault for AI agents on Stellar"
+repository = "https://github.com/Gynius-84/stellar-orbitguard"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+soroban-sdk = "30.0.0"
+
+[dev-dependencies]
+soroban-sdk = { version = "30.0.0", features = ["testutils"] }
