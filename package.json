@@ -12,7 +12,8 @@
     "demo": "node cli/orbitguard.mjs demo",
     "cli": "node cli/orbitguard.mjs",
     "test": "node --test",
-    "test:contract": "cargo test"
+    "test:contract": "cargo test",
+    "check:deploy": "node scripts/check-deploy.mjs"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.4.0"

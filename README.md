@@ -129,10 +129,11 @@ One full `npm run demo` run against that contract (8 real transactions; owner
 Each link follows the pattern `https://stellar.expert/explorer/testnet/tx/<hash>`; the same
 hashes can be checked on Horizon at `https://horizon-testnet.stellar.org/transactions/<hash>`.
 
-Between steps 3 and 7 the demo also proves the *rejections* (11 XLM per call →
-`ExceedsPerTxLimit`; 6 XLM when only 5 XLM of window is left → `ExceedsWindowLimit`;
-1 XLM after `revoke` → `PolicyInactive`). Rejections are shown via simulation, so they
-cost no transaction; the contract logic itself is covered by the unit tests below.
+Three of the eleven demo steps prove the *rejections* (11 XLM per call →
+`ExceedsPerTxLimit` at step 6; 6 XLM when only 5 XLM of window is left → `ExceedsWindowLimit`
+at step 8; 1 XLM after `revoke` → `PolicyInactive` at step 10). Rejections are shown via
+simulation, so they cost no transaction; the contract logic itself is covered by the unit
+tests below.
 
 ---
 
@@ -157,18 +158,26 @@ reads the state back after each step and fails loudly if anything does not match
 
 1. Generates ephemeral `owner`, `agent`, `merchant` keys (secrets never printed) and
    funds them via friendbot.
-2. Owner deposits 100 XLM into the vault → reads back balance 100 XLM.
-3. Owner allow-lists the merchant.
-4. Owner grants the agent: 10 XLM per call, 20 XLM per rolling hour, 24h expiry.
-5. Agent calls `can_pay(5 XLM)` (free dry-run) → true.
-6. Agent pays 5 XLM → merchant's token balance +5 XLM, owner balance 95 XLM, remaining 15 XLM.
-7. Agent tries 11 XLM → contract rejects: `ExceedsPerTxLimit`.
-8. Agent pays 10 XLM → remaining 5 XLM.
-9. Agent tries 6 XLM → contract rejects: `ExceedsWindowLimit`.
-10. Agent pays 5 XLM → remaining 0 XLM.
-11. Owner revokes the agent; agent tries 1 XLM → contract rejects: `PolicyInactive`.
-12. Owner withdraws the remaining 80 XLM → vault balance 0 XLM.
-13. Prints `✅ DEMO PASSED` and a summary of the 8 transactions with explorer links.
+2. Prints the 11 steps below (labels condensed, values verbatim), checking the on-chain
+   read-back after each one:
+
+```
+1) Owner deposits 100 XLM into the vault            -> vault balance: 100 XLM
+2) Owner allow-lists the merchant                   -> merchant allowed: true
+3) Owner grants the agent a policy: 10 XLM/call, 20 XLM/rolling hour, 24h expiry
+4) Agent dry-runs can_pay for 5 XLM (simulation)    -> true
+5) Agent pays the merchant 5 XLM                    -> vault 95, spent 5, remaining 15 XLM
+6) Agent tries 11 XLM in one call                   -> rejected: ExceedsPerTxLimit
+7) Agent pays 10 XLM                                -> merchant total 15, vault 85, remaining 5 XLM
+8) Agent tries 6 XLM (within per-tx, over window)   -> rejected: ExceedsWindowLimit
+9) Agent pays the last 5 XLM of the window          -> merchant total 20, vault 80, remaining 0 XLM
+10) Owner revokes the policy, agent tries 1 XLM     -> policy active: false, rejected: PolicyInactive
+11) Owner withdraws the remaining 80 XLM            -> vault balance: 0 XLM
+```
+
+3. Prints `✅ DEMO PASSED` plus the summary of the 8 transactions with explorer links.
+   Steps 6, 8 and 10 are contract rejections checked through simulation, so they cost no
+   transaction and do not appear in that 8-transaction list.
 
 </details>
 
@@ -210,6 +219,34 @@ or an ISO-8601 date. Amounts are XLM strings with at most 7 decimals.
 
 ---
 
+## Verification status (re-checked 2026-12-30)
+
+| Check | Command | Result |
+|---|---|---|
+| Wasm live on-chain | `npm run check:deploy` | instance present on `soroban-testnet.stellar.org`, wasm hash `fba77a88…f9143` = local build (**MATCH**), bound token = XLM SAC |
+| Contract unit tests | `npm run test:contract` | **19 passed, 0 failed** (29.4 s) |
+| Node helper tests | `npm test` | **11 passed, 0 failed** |
+| Fresh end-to-end run | `npm run demo` | 11 steps, **8 new testnet transactions**, `✅ DEMO PASSED` |
+
+The 8 transactions of the 2026-12-30 demo run (all `successful: true` on Horizon, ledgers
+6514817-6514824, 02:29:07Z-02:29:42Z):
+
+| # | Step | Tx hash |
+|---|---|---|
+| 1 | `deposit` 100 XLM | `2751231a0322557137564ca5c9baa6c2429e0b8942bc11afda68140d4df5655a` |
+| 2 | `set_merchant` allowed | `480bbe4d69ccaa7f6f3d7ee789e2383488070dd895bfe42ff3b218cf61bf6bb4` |
+| 3 | `set_policy` 10/tx 20/hour | `9233041bef09b983e1b362e1fd6951081b7cf46f337371311d4139d12865a7c0` |
+| 4 | `pay` 5 XLM | `6e8186db379b8427c605999444e1c6631bd45ef53874af412a0c631588194a87` |
+| 5 | `pay` 10 XLM | `46d12ab769eea60ebc494114b2f7bccee9c8ce3a5d74300b1d2de4000622f405` |
+| 6 | `pay` 5 XLM | `fad4bda974107b907945a138a5c7ca3bf39cbcb7d0243eae5e1a7df0e49f4dd5` |
+| 7 | `revoke` agent | `9da7e52b81d33269402038769da6504cbdcfa669147b69fe7726e9c47458a2eb` |
+| 8 | `withdraw` 80 XLM | `3fbbe5491985ba3a22ac0e266a956307560f9d09cf5897b305f77ff7a8a2eaf5` |
+
+The same run also rejected 11 XLM (`ExceedsPerTxLimit`), 6 XLM (`ExceedsWindowLimit`) and
+1 XLM after `revoke` (`PolicyInactive`) — via simulation, without spending a transaction.
+
+---
+
 ## Tests
 
 Both suites need no network and no secrets.
@@ -236,10 +273,26 @@ stellar contract build          # writes target/wasm32v1-none/release/orbitguard
 cargo test                      # 19 contract tests
 ```
 
-The committed source reproduces a wasm with the same behaviour as the deployed instance;
-new builds may differ byte-wise across toolchain patch versions. To deploy your own
-instance: `stellar contract deploy --wasm target/wasm32v1-none/release/orbitguard.wasm --source <key> --network testnet`,
-then `stellar contract invoke --id <new_id> --source <key> --network testnet -- initialize --admin <G...> --token CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`.
+With the locked dependencies (`soroban-sdk` 30.1.0 per `Cargo.lock`) and Stellar CLI 30.1.0 the
+build is reproducible byte-for-byte: the sha256 of `target/wasm32v1-none/release/orbitguard.wasm`
+is `fba77a8826eedae5704d5c51a7399fa2b0e51dc1f431cc3bc428ce34033f9143`, which is the wasm hash
+live on-chain. Check it yourself against the deployed instance (read-only, no keys needed):
+
+```bash
+npm run check:deploy        # node scripts/check-deploy.mjs
+```
+
+To deploy your own instance:
+
+```bash
+stellar contract deploy --wasm target/wasm32v1-none/release/orbitguard.wasm --source <key> --network testnet
+stellar contract invoke --id <new_id> --source <key> --network testnet -- initialize \
+  --admin <G...> --token <XLM_SAC_ADDRESS>
+```
+
+`--token` is the Stellar Asset Contract of the asset the vault holds; on testnet the native
+XLM SAC is `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` (the asset this
+deployment is bound to).
 
 ---
 
@@ -255,7 +308,7 @@ cli/
   lib.mjs                    pure helpers (amount parsing, error decoding, explorer URLs)
 test/
   lib.test.mjs               11 Node tests (node --test)
-package.json                 npm scripts: demo, test, test:contract
+package.json                 npm scripts: demo, cli, test, test:contract, check:deploy
 Cargo.toml / Cargo.lock      Rust workspace and locked dependencies
 LICENSE                      MIT
 ```
